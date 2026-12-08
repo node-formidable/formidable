@@ -91,6 +91,62 @@ const invalidExtensionChar = (c) => {
   );
 };
 
+const FILENAME_TOKEN_RE = /([^()<>{}[\]@,;:"?=\s/\t]+)(?:$|;\s)/y;
+const WHITESPACE_RE = /\s/;
+
+function findQuotedFilenameEnd(headerValue, startIndex) {
+  let i = startIndex;
+  for (; i < headerValue.length; i += 1) {
+    const ch = headerValue[i];
+    if (ch === "\n" || ch === "\r" || ch === "\u2028" || ch === "\u2029") {
+      return { end: -1, scannedUntil: i };
+    }
+    if (
+      ch === '"' &&
+      (i + 1 === headerValue.length ||
+        (headerValue[i + 1] === ";" &&
+          i + 2 < headerValue.length &&
+          WHITESPACE_RE.test(headerValue[i + 2])))
+    ) {
+      return { end: i, scannedUntil: i };
+    }
+  }
+  return { end: -1, scannedUntil: i };
+}
+
+function extractFilenameValue(headerValue) {
+  const filenameParamRe = /\bfilename=/gi;
+  let noClosingQuoteBefore = 0;
+
+  for (
+    let paramMatch = filenameParamRe.exec(headerValue);
+    paramMatch !== null;
+    paramMatch = filenameParamRe.exec(headerValue)
+  ) {
+    const valueStart = paramMatch.index + paramMatch[0].length;
+    if (headerValue[valueStart] === '"') {
+      if (valueStart >= noClosingQuoteBefore) {
+        const { end, scannedUntil } = findQuotedFilenameEnd(
+          headerValue,
+          valueStart + 1
+        );
+        if (end !== -1) {
+          return headerValue.slice(valueStart + 1, end);
+        }
+        noClosingQuoteBefore = scannedUntil;
+      }
+    } else {
+      FILENAME_TOKEN_RE.lastIndex = valueStart;
+      const tokenMatch = FILENAME_TOKEN_RE.exec(headerValue);
+      if (tokenMatch) {
+        return tokenMatch[1];
+      }
+    }
+  }
+
+  return null;
+}
+
 class IncomingForm extends EventEmitter {
   constructor(options = {}) {
     super();
@@ -590,12 +646,9 @@ class IncomingForm extends EventEmitter {
 
   _getFileName(headerValue) {
     // matches either a quoted-string or a token (RFC 2616 section 19.5.1)
-    const m = headerValue.match(
-      /\bfilename=("(.*?)"|([^()<>{}[\]@,;:"?=\s/\t]+))($|;\s)/i
-    );
-    if (!m) return null;
+    const match = extractFilenameValue(headerValue);
+    if (match === null) return null;
 
-    const match = m[2] || m[3] || "";
     let originalFilename = match.substr(match.lastIndexOf("\\") + 1);
     originalFilename = originalFilename.replace(/%22/g, '"');
     originalFilename = originalFilename.replace(/&#([\d]{4});/g, (_, code) =>

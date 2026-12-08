@@ -67,6 +67,40 @@ function makeHeader(originalFilename) {
     expect(form._getFileName(makeHeader(originalFilename))).toBe("my☃.txt");
   });
 
+  test(`${name}#_getFileName with unquoted token and edge cases`, () => {
+    const form = getForm(name);
+
+    expect(
+      form._getFileName('form-data; name="upload"; filename=foo.txt')
+    ).toBe("foo.txt");
+    expect(
+      form._getFileName('form-data; name="upload"; filename=foo.txt; bar="baz"')
+    ).toBe("foo.txt");
+    expect(form._getFileName('form-data; name="upload"; filename=""')).toBe("");
+    expect(
+      form._getFileName(
+        'form-data; name="upload"; filename="unclosed; filename=foo.txt'
+      )
+    ).toBe("foo.txt");
+    expect(
+      form._getFileName('form-data; filename="unclosed\nfilename="bar.txt"')
+    ).toBe("bar.txt");
+    expect(form._getFileName('form-data; myfilename="foo.txt"')).toBeNull();
+  });
+
+  test(`${name}#_getFileName avoids quadratic backtracking on repeated filename="`, () => {
+    const form = getForm(name);
+    const unclosed = `form-data; name="f"; ${' filename="a'.repeat(32000)}`;
+    const nonTerminated = `form-data; name="f"; ${' filename="a"b'.repeat(
+      32000
+    )}`;
+
+    const start = Date.now();
+    expect(form._getFileName(unclosed)).toBeNull();
+    expect(form._getFileName(nonTerminated)).toBeNull();
+    expect(Date.now() - start).toBeLessThan(1000);
+  });
+
   test(`${name}#_getNewName strips harmful characters from extension when keepExtensions`, () => {
     const form = getForm(name, { keepExtensions: true });
 
