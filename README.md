@@ -731,12 +731,16 @@ form.on("end", () => {});
 
 ### Helpers
 
+The helpers are exported from the package entry point, so they work with both
+`import` and `require`. The older deep imports
+(`formidable/src/helpers/firstValues.js`) keep working too.
+
 #### firstValues
 
 Gets first values of fields, like pre 3.0.0 without multiples pass in a list of optional exceptions where arrays of strings is still wanted (`<select multiple>` for example)
 
 ```js
-import { firstValues } from 'formidable/src/helpers/firstValues.js';
+import { firstValues } from 'formidable';
 
 // ...
 form.parse(request, async (error, fieldsMultiple, files) => {
@@ -754,8 +758,7 @@ Html form input type="checkbox" only send the value "on" if checked,
 convert it to booleans for each input that is expected to be sent as a checkbox, only use after firstValues or similar was called.
 
 ```js
-import { firstValues } from 'formidable/src/helpers/firstValues.js';
-import { readBooleans } from 'formidable/src/helpers/readBooleans.js';
+import { firstValues, readBooleans } from 'formidable';
 
 // ...
 form.parse(request, async (error, fieldsMultiple, files) => {

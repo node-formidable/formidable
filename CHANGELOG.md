@@ -1,5 +1,9 @@
 # Changelog
 
+### 3.5.5
+
+feat: export firstValues and readBooleans from the package entry - [#1128](https://github.com/node-formidable/formidable/pull/1128)
+
 ### 3.5.4
 
 - fix the `os.machine` breaking some dependents, fix [#994](https://github.com/node-formidable/formidable/issues/994)
