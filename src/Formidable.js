@@ -91,6 +91,123 @@ const invalidExtensionChar = (c) => {
   );
 };
 
+const FILENAME_KEY = "filename";
+const INVALID_FILENAME_TOKEN_CHARS = new Set('()<>{}[]@,;:"?=/');
+
+function isWordChar(code) {
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    code === 95
+  );
+}
+
+function toAsciiLowerCode(code) {
+  return code >= 65 && code <= 90 ? code + 32 : code;
+}
+
+function isWhitespace(ch) {
+  return ch !== "" && ch.trim() === "";
+}
+
+function isLineTerminator(ch) {
+  return ch === "\n" || ch === "\r" || ch === "\u2028" || ch === "\u2029";
+}
+
+function isFilenameParamBoundary(headerValue, index) {
+  return (
+    index === headerValue.length ||
+    (headerValue[index] === ";" &&
+      index + 1 < headerValue.length &&
+      isWhitespace(headerValue[index + 1]))
+  );
+}
+
+function matchesFilenameKeyAt(headerValue, startIndex) {
+  if (startIndex < 0) return false;
+  if (startIndex > 0 && isWordChar(headerValue.charCodeAt(startIndex - 1))) {
+    return false;
+  }
+  for (let i = 0; i < FILENAME_KEY.length; i += 1) {
+    if (
+      toAsciiLowerCode(headerValue.charCodeAt(startIndex + i)) !==
+      FILENAME_KEY.charCodeAt(i)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function findQuotedFilenameEnd(headerValue, startIndex) {
+  let i = startIndex;
+  for (; i < headerValue.length; i += 1) {
+    const ch = headerValue[i];
+    if (isLineTerminator(ch)) {
+      return { end: -1, scannedUntil: i };
+    }
+    if (ch === '"' && isFilenameParamBoundary(headerValue, i + 1)) {
+      return { end: i, scannedUntil: i };
+    }
+  }
+  return { end: -1, scannedUntil: i };
+}
+
+function readUnquotedFilename(headerValue, startIndex) {
+  let end = startIndex;
+  while (end < headerValue.length) {
+    const ch = headerValue[end];
+    if (INVALID_FILENAME_TOKEN_CHARS.has(ch) || isWhitespace(ch)) {
+      break;
+    }
+    end += 1;
+  }
+  if (end === startIndex || !isFilenameParamBoundary(headerValue, end)) {
+    return null;
+  }
+  return headerValue.slice(startIndex, end);
+}
+
+function extractFilenameValue(headerValue) {
+  let noClosingQuoteBefore = 0;
+  let searchFrom = FILENAME_KEY.length;
+
+  while (searchFrom < headerValue.length) {
+    const eqIndex = headerValue.indexOf("=", searchFrom);
+    if (eqIndex === -1) {
+      break;
+    }
+    searchFrom = eqIndex + 1;
+
+    const valueStart = eqIndex + 1;
+    const isFilenameKey = matchesFilenameKeyAt(
+      headerValue,
+      eqIndex - FILENAME_KEY.length
+    );
+
+    if (isFilenameKey && headerValue[valueStart] === '"') {
+      if (valueStart >= noClosingQuoteBefore) {
+        const { end, scannedUntil } = findQuotedFilenameEnd(
+          headerValue,
+          valueStart + 1
+        );
+        if (end !== -1) {
+          return headerValue.slice(valueStart + 1, end);
+        }
+        noClosingQuoteBefore = scannedUntil;
+      }
+    } else if (isFilenameKey) {
+      const token = readUnquotedFilename(headerValue, valueStart);
+      if (token !== null) {
+        return token;
+      }
+    }
+  }
+
+  return null;
+}
+
 class IncomingForm extends EventEmitter {
   constructor(options = {}) {
     super();
@@ -590,12 +707,9 @@ class IncomingForm extends EventEmitter {
 
   _getFileName(headerValue) {
     // matches either a quoted-string or a token (RFC 2616 section 19.5.1)
-    const m = headerValue.match(
-      /\bfilename=("(.*?)"|([^()<>{}[\]@,;:"?=\s/\t]+))($|;\s)/i
-    );
-    if (!m) return null;
+    const match = extractFilenameValue(headerValue);
+    if (match === null) return null;
 
-    const match = m[2] || m[3] || "";
     let originalFilename = match.substr(match.lastIndexOf("\\") + 1);
     originalFilename = originalFilename.replace(/%22/g, '"');
     originalFilename = originalFilename.replace(/&#([\d]{4});/g, (_, code) =>
