@@ -86,6 +86,11 @@ function makeHeader(originalFilename) {
       form._getFileName('form-data; filename="unclosed\nfilename="bar.txt"')
     ).toBe("bar.txt");
     expect(form._getFileName('form-data; myfilename="foo.txt"')).toBeNull();
+    expect(form._getFileName('form-data; _filename="foo.txt"')).toBeNull();
+    expect(form._getFileName('form-data; FILENAME="FOO.TXT"')).toBe("FOO.TXT");
+    expect(form._getFileName("form-data; FileName=bar.txt;\tfoo=1")).toBe(
+      "bar.txt"
+    );
   });
 
   test(`${name}#_getFileName avoids quadratic backtracking on repeated filename="`, () => {

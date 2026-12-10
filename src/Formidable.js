@@ -91,40 +91,102 @@ const invalidExtensionChar = (c) => {
   );
 };
 
-const FILENAME_TOKEN_RE = /([^()<>{}[\]@,;:"?=\s/\t]+)(?:$|;\s)/y;
-const WHITESPACE_RE = /\s/;
+const FILENAME_KEY = "filename";
+const INVALID_FILENAME_TOKEN_CHARS = new Set('()<>{}[]@,;:"?=/');
+
+function isWordChar(code) {
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    code === 95
+  );
+}
+
+function toAsciiLowerCode(code) {
+  return code >= 65 && code <= 90 ? code + 32 : code;
+}
+
+function isWhitespace(ch) {
+  return ch !== "" && ch.trim() === "";
+}
+
+function isLineTerminator(ch) {
+  return ch === "\n" || ch === "\r" || ch === "\u2028" || ch === "\u2029";
+}
+
+function isFilenameParamBoundary(headerValue, index) {
+  return (
+    index === headerValue.length ||
+    (headerValue[index] === ";" &&
+      index + 1 < headerValue.length &&
+      isWhitespace(headerValue[index + 1]))
+  );
+}
+
+function matchesFilenameKeyAt(headerValue, startIndex) {
+  if (startIndex < 0) return false;
+  if (startIndex > 0 && isWordChar(headerValue.charCodeAt(startIndex - 1))) {
+    return false;
+  }
+  for (let i = 0; i < FILENAME_KEY.length; i += 1) {
+    if (
+      toAsciiLowerCode(headerValue.charCodeAt(startIndex + i)) !==
+      FILENAME_KEY.charCodeAt(i)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 function findQuotedFilenameEnd(headerValue, startIndex) {
   let i = startIndex;
   for (; i < headerValue.length; i += 1) {
     const ch = headerValue[i];
-    if (ch === "\n" || ch === "\r" || ch === "\u2028" || ch === "\u2029") {
+    if (isLineTerminator(ch)) {
       return { end: -1, scannedUntil: i };
     }
-    if (
-      ch === '"' &&
-      (i + 1 === headerValue.length ||
-        (headerValue[i + 1] === ";" &&
-          i + 2 < headerValue.length &&
-          WHITESPACE_RE.test(headerValue[i + 2])))
-    ) {
+    if (ch === '"' && isFilenameParamBoundary(headerValue, i + 1)) {
       return { end: i, scannedUntil: i };
     }
   }
   return { end: -1, scannedUntil: i };
 }
 
-function extractFilenameValue(headerValue) {
-  const filenameParamRe = /\bfilename=/gi;
-  let noClosingQuoteBefore = 0;
+function readUnquotedFilename(headerValue, startIndex) {
+  let end = startIndex;
+  while (end < headerValue.length) {
+    const ch = headerValue[end];
+    if (INVALID_FILENAME_TOKEN_CHARS.has(ch) || isWhitespace(ch)) {
+      break;
+    }
+    end += 1;
+  }
+  if (end === startIndex || !isFilenameParamBoundary(headerValue, end)) {
+    return null;
+  }
+  return headerValue.slice(startIndex, end);
+}
 
-  for (
-    let paramMatch = filenameParamRe.exec(headerValue);
-    paramMatch !== null;
-    paramMatch = filenameParamRe.exec(headerValue)
-  ) {
-    const valueStart = paramMatch.index + paramMatch[0].length;
-    if (headerValue[valueStart] === '"') {
+function extractFilenameValue(headerValue) {
+  let noClosingQuoteBefore = 0;
+  let searchFrom = FILENAME_KEY.length;
+
+  while (searchFrom < headerValue.length) {
+    const eqIndex = headerValue.indexOf("=", searchFrom);
+    if (eqIndex === -1) {
+      break;
+    }
+    searchFrom = eqIndex + 1;
+
+    const valueStart = eqIndex + 1;
+    const isFilenameKey = matchesFilenameKeyAt(
+      headerValue,
+      eqIndex - FILENAME_KEY.length
+    );
+
+    if (isFilenameKey && headerValue[valueStart] === '"') {
       if (valueStart >= noClosingQuoteBefore) {
         const { end, scannedUntil } = findQuotedFilenameEnd(
           headerValue,
@@ -135,11 +197,10 @@ function extractFilenameValue(headerValue) {
         }
         noClosingQuoteBefore = scannedUntil;
       }
-    } else {
-      FILENAME_TOKEN_RE.lastIndex = valueStart;
-      const tokenMatch = FILENAME_TOKEN_RE.exec(headerValue);
-      if (tokenMatch) {
-        return tokenMatch[1];
+    } else if (isFilenameKey) {
+      const token = readUnquotedFilename(headerValue, valueStart);
+      if (token !== null) {
+        return token;
       }
     }
   }
