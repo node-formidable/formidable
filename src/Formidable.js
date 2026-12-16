@@ -129,15 +129,11 @@ function matchesFilenameKeyAt(headerValue, startIndex) {
   if (startIndex > 0 && isWordChar(headerValue.charCodeAt(startIndex - 1))) {
     return false;
   }
-  for (let i = 0; i < FILENAME_KEY.length; i += 1) {
-    if (
-      toAsciiLowerCode(headerValue.charCodeAt(startIndex + i)) !==
-      FILENAME_KEY.charCodeAt(i)
-    ) {
-      return false;
-    }
-  }
-  return true;
+  return [...FILENAME_KEY].every(
+    (char, i) =>
+      toAsciiLowerCode(headerValue.charCodeAt(startIndex + i)) ===
+      char.charCodeAt(0)
+  );
 }
 
 function findQuotedFilenameEnd(headerValue, startIndex) {
