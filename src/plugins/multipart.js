@@ -45,7 +45,7 @@ function createInitMultipart(boundary) {
 
     const parser = new MultipartParser(this.options);
     let headerField;
-    let headerValue;
+    let headerValueChunks;
     let part;
 
     parser.initWithBoundary(boundary);
@@ -64,12 +64,17 @@ function createInitMultipart(boundary) {
         part.transferBuffer = "";
 
         headerField = "";
-        headerValue = "";
+        headerValueChunks = [];
       } else if (name === "headerField") {
         headerField += buffer.toString(this.options.encoding, start, end);
       } else if (name === "headerValue") {
-        headerValue += buffer.toString(this.options.encoding, start, end);
+        // keep the raw bytes: decoding each fragment on its own would corrupt a
+        // multi-byte character that is split across two chunks
+        headerValueChunks.push(buffer.subarray(start, end));
       } else if (name === "headerEnd") {
+        const headerValue = Buffer.concat(headerValueChunks).toString(
+          this.options.encoding
+        );
         headerField = headerField.toLowerCase();
         part.headers[headerField] = headerValue;
 
@@ -91,7 +96,7 @@ function createInitMultipart(boundary) {
         }
 
         headerField = "";
-        headerValue = "";
+        headerValueChunks = [];
       } else if (name === "headersEnd") {
         switch (part.transferEncoding) {
           case "binary":
