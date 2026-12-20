@@ -3,10 +3,17 @@ import { Writable } from "node:stream";
 import assert, { strictEqual } from "node:assert";
 import formidable from "../../src/index.js";
 
-const PORT = 13541;
+let server;
+
+afterEach(() => {
+  if (server) {
+    server.close();
+    server = undefined;
+  }
+});
 
 test("multipart keeps a multi-byte header character that is split across chunks", (done) => {
-  const server = createServer((req, res) => {
+  server = createServer((req, res) => {
     const form = formidable({
       fileWriteStreamHandler: () =>
         new Writable({
@@ -17,21 +24,26 @@ test("multipart keeps a multi-byte header character that is split across chunks"
     });
 
     form.parse(req, (err, fields, files) => {
-      assert(!err, "should not have error, but be falsey");
-      strictEqual(files.upload[0].originalFilename, "日本語.txt");
+      try {
+        assert(!err, "should not have error, but be falsey");
+        strictEqual(files.upload[0].originalFilename, "日本語.txt");
+      } catch (assertionError) {
+        res.end();
+        done(assertionError);
+        return;
+      }
 
       res.end();
-      server.close();
       done();
     });
   });
 
-  server.listen(PORT, (err) => {
+  server.listen(0, (err) => {
     assert(!err, "should not have error, but be falsey");
 
     const boundary = "----formidableboundary";
     const request = _request({
-      port: PORT,
+      port: server.address().port,
       method: "POST",
       headers: {
         "Content-Type": `multipart/form-data; boundary=${boundary}`,
