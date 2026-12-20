@@ -10,13 +10,15 @@ class JSONParser extends Transform {
   }
 
   _transform(chunk, encoding, callback) {
-    this.chunks.push(String(chunk)); // todo consider using a string decoder
+    // keep raw bytes: decoding each chunk on its own would corrupt a multi-byte
+    // character that is split across two chunks
+    this.chunks.push(chunk);
     callback();
   }
 
   _flush(callback) {
     try {
-      const fields = JSON.parse(this.chunks.join(""));
+      const fields = JSON.parse(Buffer.concat(this.chunks).toString());
       this.push(fields);
     } catch (e) {
       callback(e);
