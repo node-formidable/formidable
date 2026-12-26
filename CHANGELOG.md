@@ -1,5 +1,9 @@
 # Changelog
 
+### 3.5.6
+
+fix: avoid quadratic backtracking in _getFileName (#1129)
+
 ### 3.5.5
 
 feat: export firstValues and readBooleans from the package entry - [#1128](https://github.com/node-formidable/formidable/pull/1128)
