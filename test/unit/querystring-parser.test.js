@@ -25,6 +25,22 @@ test("preserves raw UTF-8 split across chunks", async () => {
   ]);
 });
 
+test.each(["utf16le", "utf-16le", "ucs2", "ucs-2"])(
+  "accepts the %s encoding alias",
+  async (encoding) => {
+    const parser = new QuerystringParser({ encoding });
+    const fields = [];
+    parser.on("data", (field) => fields.push(field));
+    const ended = new Promise((resolve, reject) => {
+      parser.on("end", resolve);
+      parser.on("error", reject);
+    });
+    parser.end(Buffer.from("name=José", "utf16le"));
+    await ended;
+    expect(fields).toEqual([{ key: "name", value: "José" }]);
+  }
+);
+
 // ! skip
 // test(function end =>
 //   const FIELDS = { a: ['b', { c: 'd' }], e: 'f' };
