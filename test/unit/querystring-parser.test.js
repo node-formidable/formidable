@@ -5,6 +5,26 @@ test("on constructor", () => {
   expect(parser.constructor.name).toBe("QuerystringParser");
 });
 
+test("preserves raw UTF-8 split across chunks", async () => {
+  const parser = new QuerystringParser();
+  const body = Buffer.from("name=José&city=Zürich", "utf8");
+  const splitAt = body.indexOf(0xc3) + 1; // inside the two-byte "é"
+  const fields = [];
+  parser.on("data", (field) => fields.push(field));
+  const ended = new Promise((resolve, reject) => {
+    parser.on("end", resolve);
+    parser.on("error", reject);
+  });
+  parser.write(body.subarray(0, splitAt));
+  parser.write(body.subarray(splitAt));
+  parser.end();
+  await ended;
+  expect(fields).toEqual([
+    { key: "name", value: "José" },
+    { key: "city", value: "Zürich" },
+  ]);
+});
+
 // ! skip
 // test(function end =>
 //   const FIELDS = { a: ['b', { c: 'd' }], e: 'f' };
