@@ -382,7 +382,12 @@ class IncomingForm extends EventEmitter {
         this._error(new FormidableError("Request aborted", errors.aborted));
       });
 
-    switch (this.headers["content-encoding"]) {
+    // Content-Encoding values are case-insensitive tokens (RFC 9110
+    // section 8.4.1), and field values may carry surrounding whitespace.
+    const contentEncoding = (this.headers["content-encoding"] || "")
+      .trim()
+      .toLowerCase();
+    switch (contentEncoding) {
       case "gzip":
         pipe = createGunzip();
         break;
