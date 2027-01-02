@@ -21,8 +21,10 @@ export default function plugin(formidable, options) {
     const m = self.headers["content-type"].match(
       /boundary=(?:"([^"]+)"|([^;]+))/i
     );
-    if (m) {
-      const initMultipart = createInitMultipart(m[1] || m[2]);
+    // Whitespace before the next semicolon is outside the boundary value.
+    const boundary = m && (m[1] || m[2].trimEnd());
+    if (boundary) {
+      const initMultipart = createInitMultipart(boundary);
       initMultipart.call(self, self, options); // lgtm [js/superfluous-trailing-arguments]
     } else {
       const err = new FormidableError(
