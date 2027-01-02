@@ -61,13 +61,13 @@ class PersistentFile extends EventEmitter {
   }
 
   write(buffer, cb) {
-    if (this.hash) {
-      this.hash.update(buffer);
-    }
-
     if (this._writeStream.closed || this._writeStream.destroyed) {
       cb();
       return;
+    }
+
+    if (this.hash) {
+      this.hash.update(buffer);
     }
 
     this._writeStream.write(buffer, () => {
@@ -79,8 +79,15 @@ class PersistentFile extends EventEmitter {
   }
 
   end(cb) {
-    if (this.hash) {
+    if (this.hash && typeof this.hash !== "string") {
       this.hash = this.hash.digest("hex");
+    }
+    if (this._writeStream.closed || this._writeStream.destroyed) {
+      // A destroyed stream never invokes the end() callback, which would
+      // leave callers waiting forever.
+      this.emit("end");
+      cb();
+      return;
     }
     this._writeStream.end(() => {
       this.emit("end");
