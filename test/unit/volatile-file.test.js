@@ -1,4 +1,5 @@
 import { jest } from "@jest/globals";
+import crypto from "node:crypto";
 import VolatileFile from "../../src/VolatileFile.js";
 
 describe("VolatileFile", () => {
@@ -78,5 +79,30 @@ describe("VolatileFile", () => {
   test("destroy()", () => {
     file.destroy();
     expect(writeStreamInstanceMock.destroy).toBeCalled();
+  });
+  test("write() to a destroyed stream does not feed the hash, and end() still calls back", (done) => {
+    const hashed = new VolatileFile({
+      originalFilename: "cat.png",
+      mimetype: "image/png",
+      hashAlgorithm: "sha256",
+      createFileWriteStream: () => ({
+        on: jest.fn(),
+        closed: false,
+        destroyed: true,
+        write: jest.fn((writeBuffer, cb) => cb()),
+        end: jest.fn(),
+      }),
+    });
+    hashed.open();
+
+    hashed.write(Buffer.from("hello"), () => {
+      hashed.end(() => {
+        expect(hashed.size).toBe(0);
+        expect(hashed.hash).toBe(
+          crypto.createHash("sha256").digest("hex")
+        );
+        done();
+      });
+    });
   });
 });

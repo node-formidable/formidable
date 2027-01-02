@@ -1,5 +1,6 @@
 /* eslint-disable no-underscore-dangle */
 import { jest } from "@jest/globals";
+import crypto from "node:crypto";
 import PersistentFile from "../../src/PersistentFile.js";
 
 // Covers https://github.com/node-formidable/formidable/issues/958: writing
@@ -62,6 +63,32 @@ describe("PersistentFile write() guards against a destroyed stream", () => {
     file.write(Buffer.alloc(5), () => {
       expect(writeStreamMock.write).not.toBeCalled();
       done();
+    });
+  });
+  test("write() to a destroyed stream does not feed the hash, and end() still calls back", (done) => {
+    const hashed = new PersistentFile({
+      filepath: "/tmp/cat.png",
+      originalFilename: "cat.png",
+      newFilename: "dff1d2eaab9752165764dcd00",
+      mimetype: "image/png",
+      hashAlgorithm: "sha256",
+    });
+    hashed._writeStream = {
+      closed: false,
+      destroyed: true,
+      write: jest.fn((writeBuffer, cb) => cb()),
+      // A real destroyed stream never invokes this callback.
+      end: jest.fn(),
+    };
+
+    hashed.write(Buffer.from("hello"), () => {
+      hashed.end(() => {
+        expect(hashed.size).toBe(0);
+        expect(hashed.hash).toBe(
+          crypto.createHash("sha256").digest("hex")
+        );
+        done();
+      });
     });
   });
 });
